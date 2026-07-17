@@ -1,0 +1,135 @@
+{
+  "name": "Clinica",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "llamadas-entrantes",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -704,
+        -288
+      ],
+      "id": "69d23c9d-678a-4989-a8b3-9dd718fbd703",
+      "name": "webhook clinica",
+      "webhookId": "b5762ac6-fc80-4c5d-9aed-b43a85e8535a"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Paciente ID: {{ $json.body.cita_id }}, Estado: {{ $json.body.estado_paciente }}",
+        "options": {
+          "systemMessage": "Eres el asistente de la Clínica Regional. Recibes un ID de paciente y su estado. Debes redactar un mensaje muy corto, formal y amable para informar al personal administrativo en Slack. Ejemplo: \"El paciente 12345 ha Confirmada su asistencia.\""
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -448,
+        -288
+      ],
+      "id": "ebe4baa4-5aea-45a7-87b3-5d60fa9168e9",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "openrouter/free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -496,
+        16
+      ],
+      "id": "c28f4fee-af44-4a6a-8773-164fcd426f0e",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "QsWQh3fblwFngf9l",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BHTSPC4JU",
+          "mode": "id"
+        },
+        "text": "={{ $json.output }}",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        -64,
+        -288
+      ],
+      "id": "6275c84a-a6f7-4216-91c1-fbb3da86daff",
+      "name": "Send a message",
+      "webhookId": "2cf3baa8-e0ea-4361-b012-c2c482b5a98e",
+      "credentials": {
+        "slackApi": {
+          "id": "jGc9kv3JjB8Dl6sM",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "webhook clinica": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "196945a5-2987-4de2-bde0-56c30b022055",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0332193ff1151be4d8b464049644739d38c1eab9a2cdf05435fdd0e5645258b1"
+  },
+  "nodeGroups": [],
+  "id": "mkUWK1koLC9mJK8f",
+  "tags": []
+}

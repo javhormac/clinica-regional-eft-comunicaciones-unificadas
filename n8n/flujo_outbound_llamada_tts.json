@@ -1,0 +1,288 @@
+{
+  "name": "llamada saliente tts",
+  "nodes": [
+    {
+      "parameters": {
+        "trigger": [
+          "app_mention"
+        ],
+        "channelId": {
+          "__rl": true,
+          "value": "C0BHTSPC4JU",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.slackTrigger",
+      "typeVersion": 1,
+      "position": [
+        -512,
+        -128
+      ],
+      "id": "b8eb96e4-04bc-4784-9347-e502633df21c",
+      "name": "Slack Trigger",
+      "webhookId": "a27ea0ff-8657-4b2e-bc64-79b598c9820b",
+      "credentials": {
+        "slackApi": {
+          "id": "jGc9kv3JjB8Dl6sM",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.text;\nconst anexoMatch = text.match(/llamar\\s+(\\d+)/i);\nconst anexo = anexoMatch ? anexoMatch[1] : '1001';\nconst msgMatch = text.match(/mensaje:\\s*(.+)/i);\nconst mensaje = msgMatch ? msgMatch[1].trim() : 'Tiene una cita programada en la clinica';\nreturn [{ json: { anexo, mensaje } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -304,
+        -128
+      ],
+      "id": "02de5bde-c50e-4bd0-85d7-b9c88b15cd7b",
+      "name": "Parsear Mensaje"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.mensaje }}",
+        "options": {
+          "systemMessage": "Eres el asistente de la Clinica Regional Salud Integral. Recibes un mensaje breve sobre una cita medica. Reescribelo de forma formal, amable y clara para ser leido en voz alta por telefono. Maximo 3 oraciones. No uses simbolos ni emojis. Responde SOLO con el texto del mensaje."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -96,
+        -128
+      ],
+      "id": "521cc216-56dd-4023-a76b-ecf87fe679f9",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "openrouter/free",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        -176,
+        96
+      ],
+      "id": "46149415-5f0d-4245-9680-948577e1db6d",
+      "name": "OpenRouter Chat Model",
+      "credentials": {
+        "openRouterApi": {
+          "id": "QsWQh3fblwFngf9l",
+          "name": "OpenRouter account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={{GEMINI_API_KEY}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": \"={{ $json.output.replace(/[\\\\n\\\\r\\\\t\\\"]/g, ' ') }}\"\n    }]\n  }],\n  \"generationConfig\": {\n    \"response_modalities\": [\"AUDIO\"],\n    \"speech_config\": {\n      \"voiceConfig\": {\n        \"prebuiltVoiceConfig\": {\n          \"voiceName\": \"Kore\"\n        }\n      }\n    }\n  }\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        240,
+        -128
+      ],
+      "id": "d0f565e3-6f0d-4f5d-9c9d-7e635d43dd15",
+      "name": "Gemini TTS"
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst b64 = resp.candidates[0].content.parts[0].inlineData.data;\nconst raw = Buffer.from(b64, 'base64');\n\nconst samples24 = new Int16Array(raw.buffer, raw.byteOffset, raw.length / 2);\nconst len8 = Math.floor(samples24.length / 3);\nconst samples8 = new Int16Array(len8);\nfor (let i = 0; i < len8; i++) {\n  samples8[i] = samples24[i * 3];\n}\n\nconst wavSize = 44 + samples8.length * 2;\nconst wav = Buffer.alloc(wavSize);\nwav.write('RIFF', 0);\nwav.writeUInt32LE(wavSize - 8, 4);\nwav.write('WAVE', 8);\nwav.write('fmt ', 12);\nwav.writeUInt32LE(16, 16);\nwav.writeUInt16LE(1, 20);\nwav.writeUInt16LE(1, 22);\nwav.writeUInt32LE(8000, 24);\nwav.writeUInt32LE(16000, 28);\nwav.writeUInt16LE(2, 32);\nwav.writeUInt16LE(16, 34);\nwav.write('data', 36);\nwav.writeUInt32LE(samples8.length * 2, 40);\nBuffer.from(samples8.buffer).copy(wav, 44);\n\nreturn [{\n  json: { anexo: $('Parsear Mensaje').first().json.anexo },\n  binary: { data: { data: wav.toString('base64'), mimeType: 'audio/wav', fileName: 'mensaje_tts.wav' } }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -128
+      ],
+      "id": "a750fb0e-6059-4be2-8aed-673af0799ca2",
+      "name": "Convertir a WAV"
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "resource": "file",
+        "path": "/var/lib/asterisk/sounds/custom",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        656,
+        -128
+      ],
+      "id": "41e11573-d5a9-4f26-98c5-e2bf998f44ab",
+      "name": "Upload a file",
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "4RWMR7k7qjqO3Vxy",
+          "name": "SSH Private Key account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "=echo \"Channel: PJSIP/{{ $('Parsear Mensaje').first().json.anexo }}@TrunkSBC\" > /tmp/llamada.call && echo \"Context: llamada-saliente\" >> /tmp/llamada.call && echo \"Extension: s\" >> /tmp/llamada.call && echo \"Priority: 1\" >> /tmp/llamada.call && echo \"CallerID: Clinica <2000>\" >> /tmp/llamada.call && mv /tmp/llamada.call /var/spool/asterisk/outgoing/"
+      },
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        864,
+        -128
+      ],
+      "id": "176c1f48-7922-4aae-8f60-0c8dedd850fb",
+      "name": "Originar Llamada",
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "4RWMR7k7qjqO3Vxy",
+          "name": "SSH Private Key account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BHTSPC4JU",
+          "mode": "id"
+        },
+        "text": "=✅ Llamada iniciada al anexo {{ $('Parsear Mensaje').first().json.anexo }} con mensaje generado por IA",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        1072,
+        -128
+      ],
+      "id": "22c2edac-12cc-4d41-ab1f-078d73dc2988",
+      "name": "Send a message",
+      "webhookId": "472b8095-39c3-4379-ad11-193accca4755",
+      "credentials": {
+        "slackApi": {
+          "id": "jGc9kv3JjB8Dl6sM",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Slack Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parsear Mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear Mensaje": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Gemini TTS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini TTS": {
+      "main": [
+        [
+          {
+            "node": "Convertir a WAV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convertir a WAV": {
+      "main": [
+        [
+          {
+            "node": "Upload a file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload a file": {
+      "main": [
+        [
+          {
+            "node": "Originar Llamada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Originar Llamada": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a2d8fd5b-ae56-4c17-8167-be231e14d685",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0332193ff1151be4d8b464049644739d38c1eab9a2cdf05435fdd0e5645258b1"
+  },
+  "nodeGroups": [],
+  "id": "kY2J4YOelmqvn4NG",
+  "tags": []
+}
